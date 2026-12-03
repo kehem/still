@@ -22,6 +22,7 @@ export function AccountForm({ initial, onSaved, onCancel }: AccountFormProps) {
   const [smtpPort, setSmtpPort] = useState(initial?.smtpPort ? String(initial.smtpPort) : '587');
   const [smtpSecure, setSmtpSecure] = useState(initial?.smtpSecure ?? true);
   const [color, setColor] = useState(initial?.color ?? ACCOUNT_COLORS[0]);
+  const [allowInsecureTls, setAllowInsecureTls] = useState(initial?.allowInsecureTls ?? false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -46,6 +47,7 @@ export function AccountForm({ initial, onSaved, onCancel }: AccountFormProps) {
           // A blank username means the email address, exactly as sync does.
           username: username.trim() || email.trim() || null,
           password: password || null,
+          allowInsecureTls,
         }),
       );
     } catch (err) {
@@ -81,6 +83,7 @@ export function AccountForm({ initial, onSaved, onCancel }: AccountFormProps) {
         smtpSecure,
         username: username.trim() || null,
         password: password || null,
+        allowInsecureTls,
       };
       const saved = initial
         ? await getAPI().updateAccount(initial.id, input)
@@ -158,6 +161,23 @@ export function AccountForm({ initial, onSaved, onCancel }: AccountFormProps) {
           SSL
         </label>
       </div>
+
+      <label className="mt-3 flex items-start gap-2 text-[12px] text-text-secondary">
+        <input
+          type="checkbox"
+          checked={allowInsecureTls}
+          onChange={(e) => setAllowInsecureTls(e.target.checked)}
+          className="mt-0.5"
+        />
+        <span>
+          Trust this mail server’s certificate even when it cannot be verified
+          <span className="mt-0.5 block text-[11px] leading-relaxed text-text-tertiary">
+            For an expired or self-signed certificate, on both the incoming and outgoing server. Your
+            password and mail are then not protected from interception, so renew the certificate if you
+            can.
+          </span>
+        </span>
+      </label>
 
       <h3 className="mt-5 text-[13px] font-semibold">Outgoing server (SMTP)</h3>
       <div className="mt-2 grid grid-cols-[1fr_110px_auto] items-end gap-3">

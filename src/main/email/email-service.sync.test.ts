@@ -3,7 +3,11 @@
  * ImapFlow client. These cover what a user sees when a sync fails and what
  * Still does with mail a healthy server sends.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { MIGRATIONS } from '../database/migrations';
 import { EmailService, resolveImapSecurity } from './email-service';
 import {
@@ -23,6 +27,31 @@ const TS = '2026-01-01T10:00:00.000Z';
 
 let db: TestSQLite;
 let server: FakeImapServer | null = null;
+
+/**
+ * A throwaway self-signed certificate for 127.0.0.1, made with the OpenSSL
+ * command line. Tests that need it are skipped where OpenSSL is not installed.
+ */
+const hasOpenssl = spawnSync('openssl', ['version']).status === 0;
+let selfSigned: { key: string; cert: string } | null = null;
+let certDir = '';
+
+beforeAll(() => {
+  if (!hasOpenssl) return;
+  certDir = fs.mkdtempSync(path.join(os.tmpdir(), 'still-imap-tls-'));
+  const key = path.join(certDir, 'key.pem');
+  const cert = path.join(certDir, 'cert.pem');
+  execFileSync('openssl', [
+    'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+    '-keyout', key, '-out', cert, '-days', '2',
+    '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1',
+  ], { stdio: 'ignore' });
+  selfSigned = { key: fs.readFileSync(key, 'utf8'), cert: fs.readFileSync(cert, 'utf8') };
+});
+
+afterAll(() => {
+  if (certDir) fs.rmSync(certDir, { recursive: true, force: true });
+});
 
 beforeEach(() => {
   db = new TestSQLite(':memory:');
@@ -80,6 +109,7 @@ function accountFor(port: number, overrides: Partial<Account> = {}): Account {
     syncEnabled: true,
     isDefaultSender: false,
     authStatus: 'connected',
+    allowInsecureTls: false,
     createdAt: TS,
     updatedAt: TS,
     ...overrides,
@@ -288,6 +318,57 @@ it('reports one account failure without stopping the others', async () => {
   expect(result.results[1]).toMatchObject({ email: 'other@example.com', syncedCount: 0 });
   expect(result.results[1].error).toMatch(/Sync failed for other@example\.com/);
   expect(result.results[1].detail).toBe('Keychain is locked');
+});
+
+describe.skipIf(!hasOpenssl)('a certificate that cannot be verified', () => {
+  beforeEach(async () => {
+    server = await startFakeImap({ messages: [message(101)], tls: selfSigned! });
+  });
+
+  it('refuses to sync by default and says how to opt in', async () => {
+    const account = accountFor(server!.port, { imapSecure: true });
+
+    const result = await serviceFor(account).syncAccount(account);
+
+    expect(result.syncedCount).toBe(0);
+    expect(result.error).toMatch(/could not be verified/);
+    expect(result.error).toContain('self-signed');
+    expect(result.error).toContain('Trust this mail server’s certificate');
+    expect(result.detail).toContain('DEPTH_ZERO_SELF_SIGNED_CERT');
+    expect(count('messages')).toBe(0);
+  });
+
+  it('syncs once the account explicitly trusts the certificate', async () => {
+    const account = accountFor(server!.port, { imapSecure: true, allowInsecureTls: true });
+
+    const result = await serviceFor(account).syncAccount(account);
+
+    expect(result.error).toBeUndefined();
+    expect(result.syncedCount).toBe(1);
+    expect(count('messages')).toBe(1);
+  });
+
+  it('refuses a connection test by default and passes it with the opt-in', async () => {
+    const refused = await serviceFor(accountFor(server!.port)).testConnection({
+      imapHost: '127.0.0.1',
+      imapPort: server!.port,
+      imapSecure: true,
+      username: 'me@example.com',
+      password: 'pw',
+    });
+    expect(refused).toMatchObject({ ok: false, stage: 'connect' });
+    expect(refused.message).toMatch(/could not be verified/);
+
+    const trusted = await serviceFor(accountFor(server!.port)).testConnection({
+      imapHost: '127.0.0.1',
+      imapPort: server!.port,
+      imapSecure: true,
+      username: 'me@example.com',
+      password: 'pw',
+      allowInsecureTls: true,
+    });
+    expect(trusted).toMatchObject({ ok: true, stage: 'done' });
+  });
 });
 
 describe('connection test', () => {

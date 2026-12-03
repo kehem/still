@@ -139,8 +139,16 @@ the values currently in the form and reports where it stopped, so a wrong host, 
 is found before the first sync. An existing account reuses its stored password when the password
 field is empty.
 
+**Trust this certificate** is a per-account opt-in (`accounts.allow_insecure_tls`, migration 6,
+off by default) for a mail server whose certificate cannot be verified — expired, self-signed or
+issued for another host. When it is on, that account's IMAP and SMTP connections pass
+`rejectUnauthorized: false`, so the password and mail are no longer protected from interception;
+the form says so. Certificate verification stays on for every other account.
+
 `src/main/email/email-service.sync.test.ts` exercises all of this against a scripted IMAP server
-(`src/main/test/fake-imap-server.ts`) over a real socket with the real ImapFlow client.
+(`src/main/test/fake-imap-server.ts`) over a real socket with the real ImapFlow client, including
+a self-signed certificate generated with OpenSSL (those tests are skipped where OpenSSL is not
+installed).
 
 ### Verification
 
@@ -189,6 +197,9 @@ Test coverage today:
   refused and timed-out connections, missing greeting, rejected logins, `LOGINDISABLED`,
   `PRIVACYREQUIRED`, throttling, unreadable replies, closed connections and local database
   errors; the password never leaks into the message or the detail.
+- **Unverifiable certificates** — a self-signed certificate is refused for sync and for the
+  connection test, and accepted only when the account has the opt-in on; the outgoing server is
+  verified unless the same opt-in is set.
 - **Renderer integration (jsdom)** — first launch with no account, connecting an account,
   no phantom draft when the composer is merely opened, the reminder bell and its popover,
   unified inbox aggregation and account filtering, Sent vs inbox, search, opening a

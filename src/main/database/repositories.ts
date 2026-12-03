@@ -92,6 +92,7 @@ type AccountRow = {
   sync_enabled: number;
   is_default_sender: number;
   auth_status: string;
+  allow_insecure_tls: number;
   created_at: string;
   updated_at: string;
 };
@@ -113,6 +114,7 @@ function toAccount(row: AccountRow): Account {
     syncEnabled: row.sync_enabled === 1,
     isDefaultSender: row.is_default_sender === 1,
     authStatus: row.auth_status as Account['authStatus'],
+    allowInsecureTls: row.allow_insecure_tls === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -142,8 +144,9 @@ export class AccountRepository {
       .prepare(
         `INSERT INTO accounts (id, provider, display_name, email, color,
           imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure,
-          username, sync_enabled, is_default_sender, auth_status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 'connected', ?, ?)`,
+          username, sync_enabled, is_default_sender, auth_status, allow_insecure_tls,
+          created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 'connected', ?, ?, ?)`,
       )
       .run(
         id,
@@ -158,6 +161,7 @@ export class AccountRepository {
         input.smtpPort ?? null,
         input.smtpSecure ? 1 : 0,
         input.username ?? null,
+        input.allowInsecureTls ? 1 : 0,
         ts,
         ts,
       );
@@ -174,7 +178,7 @@ export class AccountRepository {
           imap_host = ?, imap_port = ?, imap_secure = ?,
           smtp_host = ?, smtp_port = ?, smtp_secure = ?,
           username = ?, sync_enabled = ?, is_default_sender = ?,
-          auth_status = ?, updated_at = ? WHERE id = ?`,
+          auth_status = ?, allow_insecure_tls = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         next.displayName,
@@ -190,6 +194,7 @@ export class AccountRepository {
         next.syncEnabled ? 1 : 0,
         next.isDefaultSender ? 1 : 0,
         next.authStatus,
+        next.allowInsecureTls ? 1 : 0,
         nowIso(),
         id,
       );
@@ -663,6 +668,7 @@ export class FollowUpRepository {
                 a.smtp_port AS acc_smtp_port, a.smtp_secure AS acc_smtp_secure,
                 a.username AS acc_username, a.sync_enabled AS acc_sync,
                 a.is_default_sender AS acc_default, a.auth_status AS acc_auth,
+                a.allow_insecure_tls AS acc_insecure_tls,
                 a.created_at AS acc_created, a.updated_at AS acc_updated,
                 s.stages AS schedule_stages,
                 (SELECT COUNT(*) FROM followup_events fe JOIN followup_sequences history ON history.id = fe.sequence_id
@@ -693,6 +699,7 @@ export class FollowUpRepository {
         username: (r.acc_username as string | null) ?? null,
         syncEnabled: r.acc_sync === 1,
         isDefaultSender: r.acc_default === 1,
+        allowInsecureTls: r.acc_insecure_tls === 1,
         authStatus: r.acc_auth as Account['authStatus'],
         createdAt: r.acc_created as string,
         updatedAt: r.acc_updated as string,

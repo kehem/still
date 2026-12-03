@@ -284,5 +284,14 @@ CREATE INDEX idx_messages_automation_match ON messages(account_id, direction, su
       checked_at TEXT NOT NULL
     );`,
   },
+  {
+    version: 6,
+    name: 'account_insecure_tls',
+    // Per-account opt-in to keep talking to a mail server whose certificate
+    // cannot be verified (expired, self-signed, or issued for another host).
+    // Off by default: it removes the protection against an intercepted
+    // connection, so only the user can turn it on.
+    sql: `ALTER TABLE accounts ADD COLUMN allow_insecure_tls INTEGER NOT NULL DEFAULT 0;`,
+  },
 
 ];

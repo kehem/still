@@ -94,6 +94,7 @@ const seedAccounts: Account[] = [
     syncEnabled: true,
     isDefaultSender: true,
     authStatus: 'connected',
+    allowInsecureTls: false,
     createdAt: daysAgoIso(30),
     updatedAt: daysAgoIso(30),
   },
@@ -113,6 +114,7 @@ const seedAccounts: Account[] = [
     syncEnabled: true,
     isDefaultSender: false,
     authStatus: 'connected',
+    allowInsecureTls: false,
     createdAt: daysAgoIso(30),
     updatedAt: daysAgoIso(30),
   },
@@ -523,6 +525,7 @@ class BrowserPreviewAPI implements StillAPI {
       syncEnabled: true,
       isDefaultSender: this.accounts.length === 0,
       authStatus: 'connected',
+      allowInsecureTls: input.allowInsecureTls ?? false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };

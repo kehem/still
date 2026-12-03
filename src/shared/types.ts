@@ -21,6 +21,11 @@ export interface Account {
   syncEnabled: boolean;
   isDefaultSender: boolean;
   authStatus: AuthStatus;
+  /**
+   * Opt-in to keep connecting when this account's mail server certificate
+   * cannot be verified. Off by default.
+   */
+  allowInsecureTls: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -39,6 +44,8 @@ export interface NewAccountInput {
   username?: string | null;
   /** Stored encrypted via OS credential storage. Never returned by the API. */
   password?: string | null;
+  /** See `Account.allowInsecureTls`. */
+  allowInsecureTls?: boolean;
 }
 
 export type UpdateAccountInput = Partial<Omit<NewAccountInput, 'provider'>> & {
@@ -82,6 +89,8 @@ export interface ImapConnectionTestInput {
   imapSecure?: boolean;
   username?: string | null;
   password?: string | null;
+  /** See `Account.allowInsecureTls`. */
+  allowInsecureTls?: boolean;
 }
 
 /**

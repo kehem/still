@@ -88,6 +88,7 @@ export const newAccountSchema = z.object({
   smtpSecure: z.boolean().optional(),
   username: z.string().max(254).nullable().optional(),
   password: z.string().max(512).nullable().optional(),
+  allowInsecureTls: z.boolean().optional(),
 });
 
 export const updateAccountSchema = z.object({
@@ -105,6 +106,7 @@ export const updateAccountSchema = z.object({
   syncEnabled: z.boolean().optional(),
   isDefaultSender: z.boolean().optional(),
   authStatus: z.enum(['connected', 'expired', 'error']).optional(),
+  allowInsecureTls: z.boolean().optional(),
 });
 
 /**
@@ -118,6 +120,7 @@ export const testImapConnectionSchema = z.object({
   imapSecure: z.boolean().optional(),
   username: z.string().max(254).nullable().optional(),
   password: z.string().max(512).nullable().optional(),
+  allowInsecureTls: z.boolean().optional(),
 });
 
 export const scheduleInputSchema = z.object({

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Account, NewAccountInput } from '../../../shared/types';
+import type { Account, ImapConnectionTestResult, NewAccountInput } from '../../../shared/types';
 import { ACCOUNT_COLORS } from '../../../shared/constants';
 import { getAPI } from '../../services/api';
 import { ColorDots } from '../../components/settings/controls';
@@ -24,6 +24,40 @@ export function AccountForm({ initial, onSaved, onCancel }: AccountFormProps) {
   const [color, setColor] = useState(initial?.color ?? ACCOUNT_COLORS[0]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<ImapConnectionTestResult | null>(null);
+
+  /**
+   * Tries the incoming server with the values currently in the form, so a
+   * wrong host, port or username is found here instead of surfacing later as
+   * an unexplained sync error.
+   */
+  const handleTest = async () => {
+    setError(null);
+    setTestResult(null);
+    setTesting(true);
+    try {
+      setTestResult(
+        await getAPI().testImapConnection({
+          accountId: initial?.id ?? null,
+          imapHost: imapHost.trim(),
+          imapPort: imapPort ? Number(imapPort) : null,
+          imapSecure,
+          // A blank username means the email address, exactly as sync does.
+          username: username.trim() || email.trim() || null,
+          password: password || null,
+        }),
+      );
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        stage: 'connect',
+        message: err instanceof Error ? err.message : 'The connection test could not run.',
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,6 +195,17 @@ export function AccountForm({ initial, onSaved, onCancel }: AccountFormProps) {
 
       {error && <p className="mt-4 text-[12px] text-danger">{error}</p>}
 
+      {testResult && (
+        <div className="mt-4 text-[12px] leading-relaxed">
+          <p className={testResult.ok ? 'font-medium text-accent' : 'text-danger'}>
+            {testResult.message}
+          </p>
+          {testResult.detail && (
+            <p className="mt-1 break-words text-[11px] text-text-tertiary">{testResult.detail}</p>
+          )}
+        </div>
+      )}
+
       <div className="mt-6 flex items-center gap-2">
         <button
           type="submit"
@@ -168,6 +213,14 @@ export function AccountForm({ initial, onSaved, onCancel }: AccountFormProps) {
           className="rounded-md bg-accent px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
         >
           {saving ? 'Saving…' : initial ? 'Save changes' : 'Connect account'}
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleTest()}
+          disabled={testing || saving}
+          className="rounded-md border border-border px-4 py-2 text-[13px] font-medium text-text-secondary transition-colors hover:text-text disabled:opacity-50"
+        >
+          {testing ? 'Testing…' : 'Test connection'}
         </button>
         <button
           type="button"

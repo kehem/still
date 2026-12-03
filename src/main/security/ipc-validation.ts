@@ -107,6 +107,19 @@ export const updateAccountSchema = z.object({
   authStatus: z.enum(['connected', 'expired', 'error']).optional(),
 });
 
+/**
+ * Settings for a connection test. `accountId` lets an existing account reuse
+ * its stored password when the form's password field is left empty.
+ */
+export const testImapConnectionSchema = z.object({
+  accountId: z.string().max(128).nullable().optional(),
+  imapHost: z.string().min(1).max(255).regex(/^\S+$/, 'IMAP host cannot contain spaces'),
+  imapPort: z.number().int().min(1).max(65535).nullable().optional(),
+  imapSecure: z.boolean().optional(),
+  username: z.string().max(254).nullable().optional(),
+  password: z.string().max(512).nullable().optional(),
+});
+
 export const scheduleInputSchema = z.object({
   name: z.string().min(1).max(80),
   stages: z.array(z.number().int().min(1).max(365)).min(1).max(20),

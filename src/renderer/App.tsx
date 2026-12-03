@@ -15,6 +15,7 @@ import type { MessageRow } from '../shared/utils/messages';
 import { getAPI, isElectron } from './services/api';
 import { SettingsProvider, useSettings } from './hooks/useSettings';
 import { TopBar } from './components/TopBar';
+import { SyncIssuesBanner, type SyncIssue } from './components/SyncIssues';
 import { Sidebar } from './components/Sidebar';
 import { MessageList } from './components/MessageList';
 import { ReadingPane } from './components/ReadingPane';
@@ -73,6 +74,7 @@ function Shell() {
   const [query, setQuery] = useState('');
   const [composer, setComposer] = useState<ComposerState>({ open: false, initial: {} });
   const [syncStatus, setSyncStatus] = useState<'local' | 'syncing' | 'synced' | 'error'>('local');
+  const [syncIssues, setSyncIssues] = useState<SyncIssue[]>([]);
   const syncingRef = useRef(false);
   const [listWidth, setListWidth] = useState(360);
   const [reloadToken, setReloadToken] = useState(0);
@@ -218,10 +220,33 @@ function Shell() {
 
   const handleSync = useCallback(async () => {
     setSyncStatus('syncing');
+    setSyncIssues([]);
     try {
       const res = await getAPI().syncEmails();
-      const hasError = res.results.some((r) => Boolean(r.error));
-      setSyncStatus(hasError ? 'error' : 'synced');
+      // Every account reports its own outcome: why it failed, or how many
+      // messages could not be stored. Nothing is reduced to a bare status.
+      const issues: SyncIssue[] = [];
+      for (const r of res.results) {
+        if (r.error) {
+          issues.push({
+            accountId: r.accountId,
+            email: r.email,
+            severity: 'error',
+            message: r.error,
+            detail: r.detail,
+          });
+        } else if (r.skippedCount > 0) {
+          issues.push({
+            accountId: r.accountId,
+            email: r.email,
+            severity: 'warning',
+            message: `${r.skippedCount} message${r.skippedCount === 1 ? '' : 's'} could not be saved and will be retried on the next sync.`,
+            detail: r.detail,
+          });
+        }
+      }
+      setSyncIssues(issues);
+      setSyncStatus(issues.some((issue) => issue.severity === 'error') ? 'error' : 'synced');
       if (view?.kind === 'mail') {
         const list = await getAPI().listMessages(folderToMessageOptions(view.folder, accounts));
         setMessages(list);
@@ -230,8 +255,17 @@ function Shell() {
         const conv = await getAPI().getConversation(selection.conversationId);
         if (conv) setDetail(conv);
       }
-    } catch {
+    } catch (err) {
       setSyncStatus('error');
+      setSyncIssues([
+        {
+          accountId: '',
+          email: '',
+          severity: 'error',
+          message: 'Sync could not be started.',
+          detail: err instanceof Error ? err.message : String(err),
+        },
+      ]);
     }
   }, [view, accounts]);
 
@@ -503,6 +537,7 @@ function Shell() {
         onCompose={() => openComposer({})}
         onToggleSidebar={() => void update({ sidebarVisible: !settings.sidebarVisible })}
         syncStatus={syncStatus}
+        syncHint={syncIssues.find((issue) => issue.severity === 'error')?.message}
         onSync={() => void handleSync()}
         notifications={notifications}
         unreadNotifications={unreadNotifications}
@@ -510,6 +545,7 @@ function Shell() {
         onDismissNotification={dismissNotification}
         onMarkAllNotificationsRead={markAllNotificationsRead}
       />
+      <SyncIssuesBanner issues={syncIssues} onDismiss={() => setSyncIssues([])} />
       <div className="flex min-h-0 flex-1">
         <Sidebar
           accounts={accounts}

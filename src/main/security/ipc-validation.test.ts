@@ -10,6 +10,7 @@ import {
   scheduleInputSchema,
   schedulePatchSchema,
   settingsPatchSchema,
+  testImapConnectionSchema,
   updateAccountSchema,
 } from './ipc-validation';
 
@@ -119,6 +120,42 @@ describe('updateAccountSchema', () => {
 
   it('refuses an invalid auth status', () => {
     expect(() => parseOrThrow(updateAccountSchema, { authStatus: 'hacked' })).toThrow();
+  });
+});
+
+describe('testImapConnectionSchema', () => {
+  it('accepts a host on its own and keeps the optional fields', () => {
+    expect(parseOrThrow(testImapConnectionSchema, { imapHost: 'mail.example.com' })).toEqual({
+      imapHost: 'mail.example.com',
+    });
+    const full = parseOrThrow(testImapConnectionSchema, {
+      accountId: 'acc-1',
+      imapHost: 'mail.example.com',
+      imapPort: 143,
+      imapSecure: false,
+      username: 'alex@example.com',
+      password: 'secret',
+    });
+    expect(full).toMatchObject({ accountId: 'acc-1', imapPort: 143, imapSecure: false });
+  });
+
+  it('requires a host and refuses one with spaces or an out-of-range port', () => {
+    expect(() => parseOrThrow(testImapConnectionSchema, {})).toThrow();
+    expect(() => parseOrThrow(testImapConnectionSchema, { imapHost: '' })).toThrow();
+    expect(() =>
+      parseOrThrow(testImapConnectionSchema, { imapHost: 'mail.example.com', imapPort: 70000 }),
+    ).toThrow();
+    expect(() =>
+      parseOrThrow(testImapConnectionSchema, { imapHost: 'mail.example.com evil.example' }),
+    ).toThrow();
+  });
+
+  it('strips keys the schema does not define', () => {
+    const parsed = parseOrThrow(testImapConnectionSchema, {
+      imapHost: 'mail.example.com',
+      smtpHost: 'smtp.example.com',
+    }) as Record<string, unknown>;
+    expect('smtpHost' in parsed).toBe(false);
   });
 });
 

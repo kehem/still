@@ -12,6 +12,8 @@ import type {
   FollowUpSchedule,
   FollowUpSequence,
   FollowUpStatus,
+  ImapConnectionTestInput,
+  ImapConnectionTestResult,
   Message,
   MessageListOptions,
   NewAccountInput,
@@ -19,6 +21,7 @@ import type {
   SaveDraftInput,
   Settings,
   StillAPI,
+  SyncAllResult,
   UpdateAccountInput,
 } from '../../shared/types';
 import { DEFAULT_SETTINGS, DEFAULT_FOLLOWUP_STAGES } from '../../shared/constants';
@@ -1032,11 +1035,13 @@ class BrowserPreviewAPI implements StillAPI {
     };
   }
 
-  async syncEmails(): Promise<{
-    syncedCount: number;
-    results: Array<{ accountId: string; syncedCount: number; error?: string }>;
-  }> {
+  async syncEmails(): Promise<SyncAllResult> {
+    // Preview mode has no mail server; sample data is already local.
     return { syncedCount: 0, results: [] };
+  }
+
+  async testImapConnection(_input: ImapConnectionTestInput): Promise<ImapConnectionTestResult> {
+    return { ok: false, stage: 'connect', message: 'Connection tests need the desktop app.' };
   }
 
   async getAppInfo(): Promise<AppInfo> {

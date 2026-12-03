@@ -117,6 +117,31 @@ phase that delivers it.
 - Renderer navigation is confined to the app's own directory, and external links open only for
   `https:` in the system browser.
 
+### Sync failures
+
+A sync never ends in a bare "Sync error". `EmailService.syncAccount()` returns, per account, a
+plain-language `error` plus the original `detail`, and the renderer shows both under the top bar
+(the detail behind **Technical details**). `describeImapFailure()` in
+`src/main/email/imap-errors.ts` maps certificate, DNS, refused and timed-out connections, rejected
+logins, mailbox, throttling, protocol and local-database failures to a sentence that says what to
+do. The password appears in neither field.
+
+Two behaviours are deliberate:
+
+- A message Still cannot parse or store is skipped, counted in `skippedCount`, and retried on the
+  next sync. One malformed message cannot block the rest of the mailbox — an unparseable `Date`
+  header used to abort the whole sync with `Invalid time value`.
+- Every database write for one message runs in a single transaction, so a failure cannot leave a
+  conversation without its message.
+
+**Test connection** in the account form runs what a sync needs (connect, log in, open INBOX) with
+the values currently in the form and reports where it stopped, so a wrong host, port or username
+is found before the first sync. An existing account reuses its stored password when the password
+field is empty.
+
+`src/main/email/email-service.sync.test.ts` exercises all of this against a scripted IMAP server
+(`src/main/test/fake-imap-server.ts`) over a real socket with the real ImapFlow client.
+
 ### Verification
 
 ```
@@ -154,6 +179,16 @@ Test coverage today:
 - **Reminder persistence** — reminders raised once and never twice, verified by closing and
   reopening a real file database, relaunching days later, and simulating a crash that leaves WAL
   sidecars behind.
+- **IMAP sync** — storing new inbox mail without duplicates, an unparseable `Date` header falling
+  back to the server's arrival time instead of failing, one unstorable message skipped without
+  half-written rows, rejected logins and refused connections explained in plain language, a
+  server that hangs up mid-download or during the goodbye, one account's failure not stopping the
+  others, and the connection test (success, rejected login, stored password, missing input).
+- **Sync failure messages** — certificate name mismatches (including the names the certificate
+  does cover), self-signed and expired certificates, plain text on an SSL port, unknown host,
+  refused and timed-out connections, missing greeting, rejected logins, `LOGINDISABLED`,
+  `PRIVACYREQUIRED`, throttling, unreadable replies, closed connections and local database
+  errors; the password never leaks into the message or the detail.
 - **Renderer integration (jsdom)** — first launch with no account, connecting an account,
   no phantom draft when the composer is merely opened, the reminder bell and its popover,
   unified inbox aggregation and account filtering, Sent vs inbox, search, opening a

@@ -49,6 +49,7 @@ const api: StillAPI = {
   removeDraft: (id) => ipcRenderer.invoke('drafts:remove', id),
   sendEmail: (input) => ipcRenderer.invoke('email:send', input),
   syncEmails: () => ipcRenderer.invoke('email:sync'),
+  testImapConnection: (input) => ipcRenderer.invoke('email:test-connection', input),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
 };
 

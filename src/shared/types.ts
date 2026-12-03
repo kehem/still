@@ -47,6 +47,54 @@ export type UpdateAccountInput = Partial<Omit<NewAccountInput, 'provider'>> & {
   authStatus?: AuthStatus;
 };
 
+// ─── Synchronization ─────────────────────────────────────────────────────────
+
+/** Outcome of synchronizing one account. */
+export interface SyncAccountResult {
+  accountId: string;
+  email: string;
+  /** Messages stored locally by this run. */
+  syncedCount: number;
+  /**
+   * Messages the server sent that could not be stored. They are not lost:
+   * the next sync picks them up again.
+   */
+  skippedCount: number;
+  /** Plain-language reason the sync failed, with what to do about it. */
+  error?: string;
+  /** Original technical text behind `error`, for bug reports. */
+  detail?: string;
+}
+
+export interface SyncAllResult {
+  syncedCount: number;
+  results: SyncAccountResult[];
+}
+
+/** What a connection test was doing when it stopped. */
+export type ImapConnectionStage = 'connect' | 'login' | 'mailbox' | 'done';
+
+export interface ImapConnectionTestInput {
+  /** Uses the stored password when `password` is empty. */
+  accountId?: string | null;
+  imapHost: string;
+  imapPort?: number | null;
+  imapSecure?: boolean;
+  username?: string | null;
+  password?: string | null;
+}
+
+/**
+ * Outcome of a connection test. An unreachable or rejecting server is a
+ * result, never a thrown error, so the form can always show something.
+ */
+export interface ImapConnectionTestResult {
+  ok: boolean;
+  stage: ImapConnectionStage;
+  message: string;
+  detail?: string;
+}
+
 // ─── Mail ────────────────────────────────────────────────────────────────────
 
 export type FolderKind = 'inbox' | 'sent' | 'drafts' | 'archive' | 'trash' | 'spam' | 'custom';
@@ -427,9 +475,7 @@ export interface StillAPI {
     messageIdHeader: string | null;
     warning?: string;
   }>;
-  syncEmails(): Promise<{
-    syncedCount: number;
-    results: Array<{ accountId: string; syncedCount: number; error?: string }>;
-  }>;
+  syncEmails(): Promise<SyncAllResult>;
+  testImapConnection(input: ImapConnectionTestInput): Promise<ImapConnectionTestResult>;
   getAppInfo(): Promise<AppInfo>;
 }

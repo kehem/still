@@ -34,6 +34,7 @@ import {
   schedulePatchSchema,
   sendEmailSchema,
   settingsPatchSchema,
+  testImapConnectionSchema,
   updateAccountSchema,
 } from '../security/ipc-validation';
 
@@ -309,6 +310,10 @@ export function registerIpcHandlers(s: AppServices): void {
   });
 
   ipcMain.handle('email:sync', () => emailService.syncAllAccounts());
+
+  ipcMain.handle('email:test-connection', (_event, input: unknown) =>
+    emailService.testConnection(parseOrThrow(testImapConnectionSchema, input)),
+  );
 
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(),

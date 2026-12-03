@@ -12,6 +12,8 @@ interface TopBarProps {
    * (Phase 1). `syncing` / `upToDate` are driven by the sync engine (Phase 3).
    */
   syncStatus: 'local' | 'syncing' | 'synced' | 'error';
+  /** Reason behind an `error` status, shown as the button's tooltip. */
+  syncHint?: string;
   onSync?: () => void;
   /** Reminders raised for follow-ups that fell due (spec §6.7). */
   notifications: NotificationItem[];
@@ -43,6 +45,7 @@ export function TopBar({
   onCompose,
   onToggleSidebar,
   syncStatus,
+  syncHint,
   onSync,
   notifications,
   unreadNotifications,
@@ -191,7 +194,7 @@ export function TopBar({
         onClick={onSync}
         disabled={syncStatus === 'syncing'}
         aria-label="Sync email"
-        title="Sync email with mail server"
+        title={syncStatus === 'error' && syncHint ? syncHint : 'Sync email with mail server'}
         className="no-drag flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-[12px] font-medium text-text-secondary transition-colors hover:bg-bg-subtle hover:text-text disabled:opacity-60"
       >
         <RefreshIcon

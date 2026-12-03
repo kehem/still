@@ -710,6 +710,7 @@ function fixtureAccount(): Account {
     syncEnabled: true,
     isDefaultSender: true,
     authStatus: 'connected',
+    allowInsecureTls: false,
     createdAt: ts,
     updatedAt: ts,
   };

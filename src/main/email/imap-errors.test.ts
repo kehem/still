@@ -35,11 +35,19 @@ describe('certificate problems', () => {
     expect(result.message).toContain('self-signed');
     expect(result.message).toContain('will not send your password');
     expect(result.message).toContain('Roundcube');
+    expect(result.message).toContain('Trust this mail server’s certificate');
     expect(result.detail).toContain('code: DEPTH_ZERO_SELF_SIGNED_CERT');
   });
 
-  it('reports an expired certificate', () => {
-    expect(failure('CERT_HAS_EXPIRED').message).toContain('has expired');
+  it('says an expired certificate belongs to the server, mentions the clock, and points at the opt-in', () => {
+    const result = failure('CERT_HAS_EXPIRED');
+    expect(result.kind).toBe('tls');
+    expect(result.message).toContain('has expired');
+    expect(result.message).toContain('belongs to the mail server');
+    expect(result.message).toContain('Run AutoSSL');
+    expect(result.message).toContain('date and time');
+    expect(result.message).toContain('Roundcube');
+    expect(result.message).toContain('Settings → Accounts');
   });
 
   it('explains a plain-text answer on an SSL port', () => {

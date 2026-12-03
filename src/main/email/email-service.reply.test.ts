@@ -57,3 +57,15 @@ it('keeps new messages independent without reply headers', async () => {
   expect(result.conversationId).not.toBe('c');
   expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ inReplyTo: undefined, references: undefined }));
 });
+it('verifies the outgoing server certificate unless the account opted out', async () => {
+  sendMail.mockResolvedValueOnce({ messageId: '<new@example.com>' }).mockResolvedValueOnce({ messageId: '<new2@example.com>' });
+  await service.sendEmail({ ...input, conversationId: null });
+  expect(createTransport.mock.calls[0][0]).not.toHaveProperty('tls');
+
+  createTransport.mockClear();
+  const trusting = new EmailService({ db } as unknown as DatabaseService,
+    { list: () => [{ id: 'a', email: 'me@example.com', displayName: 'Me', smtpHost: 'smtp.example.com', smtpPort: 587, smtpSecure: false, allowInsecureTls: true }] } as unknown as AccountRepository,
+    { get: () => 'test-password' } as unknown as CredentialStore);
+  await trusting.sendEmail({ ...input, conversationId: null });
+  expect(createTransport).toHaveBeenCalledWith(expect.objectContaining({ tls: { rejectUnauthorized: false } }));
+});

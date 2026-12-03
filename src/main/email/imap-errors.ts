@@ -181,6 +181,8 @@ export function describeImapFailure(err: unknown, target: ImapTarget, stage: Ima
   const server = reply ? ` The server said: “${reply}”.` : '';
   const webmail =
     ' Webmail such as Roundcube usually connects from the mail server itself, so it can work while outside connections fail.';
+  const trustHint =
+    ' To connect anyway, turn on “Trust this mail server’s certificate even when it cannot be verified” for this account in Settings → Accounts.';
 
   // ── TLS ────────────────────────────────────────────────────────────────────
   if (code === 'ERR_TLS_CERT_ALTNAME_INVALID') {
@@ -191,20 +193,32 @@ export function describeImapFailure(err: unknown, target: ImapTarget, stage: Ima
         `The certificate on ${where(target)} is not valid for “${target.host}”.` +
         (names.length > 0
           ? ` It is valid for ${names.join(', ')}. Use one of those as the IMAP host in Settings.`
-          : ' Use the host name the certificate was issued for, usually mail.yourdomain.com.'),
+          : ' Use the host name the certificate was issued for, usually mail.yourdomain.com.') +
+        trustHint,
       detail,
     };
   }
-  if (UNVERIFIABLE_CERT_CODES.has(code) || code === 'CERT_HAS_EXPIRED') {
+  if (code === 'CERT_HAS_EXPIRED') {
     return {
       kind: 'tls',
       message:
-        (code === 'CERT_HAS_EXPIRED'
-          ? `The certificate on ${where(target)} has expired.`
-          : `The certificate on ${where(target)} could not be verified (${code}): it is self-signed or issued by an unknown authority.`) +
-        ' Still will not send your password over a connection it cannot verify.' +
-        ' Use the host name the certificate was issued for, or ask your mail host to install a valid certificate.' +
-        webmail,
+        `The certificate on ${where(target)} has expired, so Still cannot verify the server. ` +
+        'It belongs to the mail server, not to Still: renew it there (in cPanel, SSL/TLS Status → Run AutoSSL) or ask your mail host. ' +
+        'Also check that this computer’s date and time are right — a clock set ahead makes every certificate look expired.' +
+        webmail +
+        trustHint,
+      detail,
+    };
+  }
+  if (UNVERIFIABLE_CERT_CODES.has(code)) {
+    return {
+      kind: 'tls',
+      message:
+        `The certificate on ${where(target)} could not be verified (${code}): it is self-signed or issued by an unknown authority. ` +
+        'Still will not send your password over a connection it cannot verify. ' +
+        'Use the host name the certificate was issued for, or ask your mail host to install a valid certificate.' +
+        webmail +
+        trustHint,
       detail,
     };
   }

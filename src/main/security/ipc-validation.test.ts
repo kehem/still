@@ -157,6 +157,21 @@ describe('testImapConnectionSchema', () => {
     }) as Record<string, unknown>;
     expect('smtpHost' in parsed).toBe(false);
   });
+
+  it('takes the certificate opt-in only as a boolean', () => {
+    expect(
+      parseOrThrow(testImapConnectionSchema, {
+        imapHost: 'mail.example.com',
+        allowInsecureTls: true,
+      }).allowInsecureTls,
+    ).toBe(true);
+    expect(() =>
+      parseOrThrow(testImapConnectionSchema, {
+        imapHost: 'mail.example.com',
+        allowInsecureTls: 'yes',
+      }),
+    ).toThrow();
+  });
 });
 
 describe('schedule schemas', () => {

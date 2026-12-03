@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Account, ImapConnectionTestResult } from '../../../shared/types';
 import { AccountForm } from './AccountForm';
 
 const testImapConnection = vi.fn<(input: unknown) => Promise<ImapConnectionTestResult>>();
+const addAccount = vi.fn<(input: unknown) => Promise<Account>>();
 
 beforeEach(() => {
   testImapConnection.mockReset();
-  // The form talks to the bridge; only the connection test is exercised here.
-  (window as unknown as { still: unknown }).still = { testImapConnection };
+  addAccount.mockReset().mockImplementation(async (input) => ({ ...saved, ...(input as object) }));
+  // The form talks to the bridge; only the connection test and saving are exercised here.
+  (window as unknown as { still: unknown }).still = { testImapConnection, addAccount };
 });
 
 afterEach(() => {
@@ -45,6 +47,7 @@ const saved: Account = {
   syncEnabled: true,
   isDefaultSender: false,
   authStatus: 'connected',
+  allowInsecureTls: false,
   createdAt: '2026-01-01T10:00:00.000Z',
   updatedAt: '2026-01-01T10:00:00.000Z',
 };
@@ -68,6 +71,7 @@ it('tests the incoming server with the values currently in the form', async () =
     imapSecure: true,
     username: 'me@example.com',
     password: 'pw',
+    allowInsecureTls: false,
   });
 });
 
@@ -118,4 +122,35 @@ it('reports a test that could not run', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
 
   expect(await screen.findByText('The bridge is unavailable')).toBeTruthy();
+});
+
+it('trusts an unverifiable certificate only after the user ticks the box', async () => {
+  testImapConnection.mockResolvedValue({ ok: true, stage: 'done', message: 'Connected.' });
+  render(<AccountForm onSaved={() => undefined} onCancel={() => undefined} />);
+  fillIncomingServer();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+  await screen.findByText('Connected.');
+  expect(testImapConnection.mock.calls[0][0]).toMatchObject({ allowInsecureTls: false });
+
+  fireEvent.click(screen.getByRole('checkbox', { name: /Trust this mail server/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Connect account' }));
+
+  await waitFor(() => expect(addAccount).toHaveBeenCalled());
+  expect(addAccount.mock.calls[0][0]).toMatchObject({ allowInsecureTls: true });
+});
+
+it('shows the stored opt-in of an existing account', () => {
+  render(
+    <AccountForm
+      initial={{ ...saved, allowInsecureTls: true }}
+      onSaved={() => undefined}
+      onCancel={() => undefined}
+    />,
+  );
+
+  expect(screen.getByRole('checkbox', { name: /Trust this mail server/ })).toHaveProperty(
+    'checked',
+    true,
+  );
 });

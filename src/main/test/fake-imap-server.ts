@@ -4,6 +4,7 @@
  * needs: greeting, login, mailbox selection and a FETCH of raw messages.
  */
 import net from 'node:net';
+import tls from 'node:tls';
 
 export interface FakeAddress {
   name?: string;
@@ -38,6 +39,8 @@ export interface FakeImapOptions {
   dropAfterFetch?: boolean;
   /** Hang up without answering LOGOUT. */
   dropOnLogout?: boolean;
+  /** Serve IMAP over implicit TLS (port 993 style) with this key and certificate. */
+  tls?: { key: string; cert: string };
 }
 
 export interface FakeImapServer {
@@ -94,7 +97,7 @@ export async function startFakeImap(options: FakeImapOptions = {}): Promise<Fake
   const commands: string[] = [];
   const sockets = new Set<net.Socket>();
 
-  const server = net.createServer((socket) => {
+  const onConnection = (socket: net.Socket): void => {
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
     socket.on('error', () => undefined);
@@ -215,7 +218,10 @@ export async function startFakeImap(options: FakeImapOptions = {}): Promise<Fake
         end = buffer.indexOf('\r\n');
       }
     });
-  });
+  };
+  const server = options.tls
+    ? tls.createServer({ key: options.tls.key, cert: options.tls.cert }, onConnection)
+    : net.createServer(onConnection);
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);

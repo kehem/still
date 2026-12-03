@@ -63,6 +63,15 @@ export function resolveImapSecurity(
   return { port: resolved, secure: resolved === 993 ? true : resolved === 143 ? false : secure };
 }
 
+/**
+ * TLS options for an account's connections. Certificate verification stays on
+ * unless the user explicitly turned it off for that account, so an expired,
+ * self-signed or mismatched certificate is refused by default.
+ */
+function tlsOptions(allowInsecureTls: boolean | undefined): { rejectUnauthorized: false } | undefined {
+  return allowInsecureTls ? { rejectUnauthorized: false } : undefined;
+}
+
 function stripHtml(html: string): string {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
@@ -154,6 +163,7 @@ export class EmailService {
     };
 
     const sendWithSecure = async (secure: boolean) => {
+      const tls = tlsOptions(account.allowInsecureTls);
       const transporter = nodemailer.createTransport({
         host: account.smtpHost!,
         port: smtpPort,
@@ -162,6 +172,7 @@ export class EmailService {
           user: account.username ?? account.email,
           pass: password,
         },
+        ...(tls ? { tls } : {}),
       });
       return transporter.sendMail(mailOptions);
     };
@@ -299,6 +310,7 @@ export class EmailService {
       port: target.port,
       secure: target.secure,
       auth: { user: target.username, pass: password },
+      tls: tlsOptions(account.allowInsecureTls),
       logger: false,
     });
 
@@ -633,6 +645,7 @@ export class EmailService {
       port,
       secure,
       auth: { user: username, pass: password },
+      tls: tlsOptions(input.allowInsecureTls),
       logger: false,
       // A test must answer quickly; the defaults allow a minute and a half.
       connectionTimeout: 20_000,

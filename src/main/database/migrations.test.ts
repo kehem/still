@@ -99,4 +99,21 @@ describe('database migrations', () => {
     expect(hits[0].id).toBe('m1');
     db.close();
   });
+
+  it('keeps certificate verification on for every account unless it is turned off', () => {
+    const db = createMigratedDb();
+    const ts = new Date().toISOString();
+    db.prepare(
+      "INSERT INTO accounts(id, provider, display_name, email, created_at, updated_at) VALUES('a1', 'imap', 'Personal', 'a@example.com', ?, ?)",
+    ).run(ts, ts);
+    expect(
+      db.prepare('SELECT allow_insecure_tls FROM accounts WHERE id = ?').get('a1'),
+    ).toEqual({ allow_insecure_tls: 0 });
+
+    db.prepare('UPDATE accounts SET allow_insecure_tls = 1 WHERE id = ?').run('a1');
+    expect(
+      db.prepare('SELECT allow_insecure_tls FROM accounts WHERE id = ?').get('a1'),
+    ).toEqual({ allow_insecure_tls: 1 });
+    db.close();
+  });
 });

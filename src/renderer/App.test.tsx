@@ -272,11 +272,12 @@ describe('follow-ups section (spec §6.6)', () => {
     expect(screen.getByRole('tab', { name: /^Waiting / })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /^Completed / })).toBeTruthy();
 
-    const dueToday = screen.getByText('Due Today').parentElement as HTMLElement;
+    const dueToday = screen.getByRole('tabpanel');
     expect(within(dueToday).getByText('Partnership inquiry')).toBeTruthy();
 
     // Mark the due item complete: it must leave Due Today.
-    fireEvent.click(screen.getAllByTitle('Mark complete')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /More options for/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark complete' }));
 
     await waitFor(() => expect(screen.queryByText('Due Today')).toBeNull());
     const stored = JSON.parse(localStorage.getItem(LS + 'followups') ?? '[]');
@@ -291,8 +292,8 @@ describe('follow-ups section (spec §6.6)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Follow-ups/ }));
     await screen.findByRole('heading', { name: 'Follow-ups' });
 
-    fireEvent.click(screen.getAllByTitle('Snooze')[0]);
-    fireEvent.click(await screen.findByText('Tomorrow'));
+    fireEvent.click(screen.getAllByRole('button', { name: /More options for/ })[0]);
+    fireEvent.change(screen.getByRole('combobox', { name: /Snooze / }), { target: { value: '1' } });
 
     await waitFor(() => {
       const stored = JSON.parse(localStorage.getItem(LS + 'followups') ?? '[]');
@@ -333,8 +334,9 @@ describe('follow-ups section (spec §6.6)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Follow-ups/ }));
     await screen.findByRole('heading', { name: 'Follow-ups' });
 
-    fireEvent.click(screen.getAllByTitle('Edit schedule')[0]);
-    fireEvent.click(await screen.findByText('Quick'));
+    fireEvent.click(screen.getAllByRole('button', { name: /More options for/ })[0]);
+    await screen.findByRole('option', { name: /Quick/ });
+    fireEvent.change(screen.getByRole('combobox', { name: /Schedule for / }), { target: { value: 'quick' } });
 
     await waitFor(() => {
       const stored = JSON.parse(localStorage.getItem(LS + 'followups') ?? '[]');
@@ -350,7 +352,7 @@ describe('follow-ups section (spec §6.6)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Follow-ups/ }));
     await screen.findByRole('heading', { name: 'Follow-ups' });
 
-    fireEvent.click(screen.getByText('Partnership inquiry'));
+    fireEvent.click(screen.getByTitle('Send follow-up'));
 
     expect(await screen.findByRole('heading', { name: 'Reply' })).toBeTruthy();
     expect(screen.getByDisplayValue('marco@partner.example')).toBeTruthy();
@@ -379,7 +381,8 @@ describe('one-click follow-up tracking (spec §6.1)', () => {
     // Cancel the tracked "Partnership inquiry" conversation first.
     fireEvent.click(screen.getByRole('button', { name: /Follow-ups/ }));
     await screen.findByRole('heading', { name: 'Follow-ups' });
-    fireEvent.click(screen.getAllByTitle('Cancel tracking')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /More options for/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel tracking' }));
     await waitFor(() => expect(screen.queryByText('Due Today')).toBeNull());
 
     // Open the same conversation from Sent and enable follow-up again.

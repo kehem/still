@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { EmailProviderLookup, providerFromMx } from './providers';
+import { EmailProviderLookup, isProbeConservativeMx, providerFromMx } from './providers';
 import { emailDomain, knownEmailProvider } from '../../shared/email-providers';
 it('identifies well-known public providers without DNS', async () => {
   const dns = vi.fn();
@@ -18,6 +18,16 @@ it('classifies custom-domain MX providers and does not trust lookalike suffixes'
   expect(providerFromMx(['mx.google.com.attacker.example'])).toBe('Unknown');
   expect(providerFromMx(['mx.custom-host.example'])).toBe('Unknown');
   expect(providerFromMx(['mx.pphosted.com'])).toBe('Proofpoint (mail gateway)');
+});
+it('recognizes hosts that refuse or defer external mailbox probes', () => {
+  expect(isProbeConservativeMx(['mail.protonmail.ch', 'mailsec.protonmail.ch'])).toBe(true);
+  expect(isProbeConservativeMx(['mx.zoho.com'])).toBe(true);
+  expect(isProbeConservativeMx(['mx.zoho.eu'])).toBe(true);
+  expect(isProbeConservativeMx(['mx.zoho.in'])).toBe(true);
+  // Lookalikes and unrelated hosts are not treated as probe-refusing providers.
+  expect(isProbeConservativeMx(['mx.zoho.com.attacker.example'])).toBe(false);
+  expect(isProbeConservativeMx(['aspmx.l.google.com'])).toBe(false);
+  expect(isProbeConservativeMx(['contoso-com.mail.protection.outlook.com'])).toBe(false);
 });
 it('caches DNS by domain, including simultaneous requests, without sending mailbox details', async () => {
   const dns = vi.fn(async () => [{ exchange: 'aspmx.l.google.com', priority: 10 }]);

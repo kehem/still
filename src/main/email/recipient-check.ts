@@ -1,9 +1,9 @@
-import { recipientCanSend } from '../../shared/recipient-check';
+import { describeUnusableCheck, recipientCanSend } from '../../shared/recipient-check';
 import { randomUUID } from 'node:crypto';
 import { Resolver } from 'node:dns/promises';
 import { BlockList, createConnection, isIPv4 } from 'node:net';
 import { emailDomain, knownEmailProvider } from '../../shared/email-providers';
-import { isMicrosoftMx } from './providers';
+import { isMicrosoftMx, isProbeConservativeMx } from './providers';
 import type { RecipientCheck } from '../../shared/types';
 
 const blocked = new BlockList();
@@ -67,14 +67,39 @@ export function probeRecipient(ip: string, address: string, timeoutMs = 5000): P
 export interface RecipientCheckStore {
   load(address: string): Pick<RecipientCheck, 'status' | 'detail'> | undefined;
   save(address: string, result: Pick<RecipientCheck, 'status' | 'detail'>): void;
+  /**
+   * Clears stored outcomes for which `drop` returns true, e.g. earlier
+   * network/policy failures that were wrongly recorded as failed mailboxes.
+   * Optional: stores that only implement load/save still work.
+   */
+  remove?(drop: (address: string, result: Pick<RecipientCheck, 'status' | 'detail'>) => boolean): void;
 }
+
+/**
+ * Earlier versions stored an inconclusive network/policy failure as a failed
+ * check and reused it forever, so a real Proton or Zoho recipient stayed
+ * blocked until someone pressed Recheck. Saved outcomes that were never a
+ * confirmed mailbox rejection are dropped once at startup so the next check
+ * probes them. `invalid` results from Null MX, NXDOMAIN or an explicit SMTP
+ * rejection are kept: those describe the address, not the network.
+ */
+export const shouldRecheckStoredCheck = (result: Pick<RecipientCheck, 'status' | 'detail'>): boolean =>
+  result.status === 'unknown' || /^Not valid for sending/.test(result.detail);
 
 /**
  * Microsoft-hosted mail accepts every recipient at SMTP and rejects unknown
  * mailboxes only after DATA, which this checker never sends. An inconclusive
- * probe there is an unverified mailbox, not a failed check.
+ * probe there is an unverified mailbox, not a failed probe.
  */
 const MICROSOFT_UNVERIFIED_DETAIL = 'Microsoft-hosted mail: the server accepts recipients without confirming individual mailboxes to external checks. This specific mailbox is unverified; sending is allowed but may bounce.';
+
+/**
+ * Proton and Zoho refuse or defer unauthenticated third-party probes (Zoho
+ * answers 5.7.x policy rejections, Proton defers unfamiliar probers). That
+ * reply is about the prober, not the mailbox, so it is treated like the
+ * Microsoft case: unverified, sendable with a warning.
+ */
+const PROBE_CONSERVATIVE_DETAIL = 'This provider (Proton or Zoho) refuses or defers third-party mailbox probes, so the check cannot confirm this mailbox. Sending is allowed but delivery may bounce.';
 
 export class RecipientChecker {
   private approvals = new Map<string, { address: string }>();
@@ -100,6 +125,11 @@ export class RecipientChecker {
     const records = this.mxCache.get(domain)?.records;
     return Boolean(records && isMicrosoftMx(records.map(record => record.exchange)));
   }
+  /** True when the domain's MX hosts are known to refuse third-party probes. */
+  private probeConservative(domain: string): boolean {
+    const records = this.mxCache.get(domain)?.records;
+    return Boolean(records && isProbeConservativeMx(records.map(record => record.exchange)));
+  }
   async check(address: string, force = false): Promise<RecipientCheck> {
     const domain = emailDomain(address);
     const local = address.slice(0, address.lastIndexOf('@'));
@@ -111,9 +141,11 @@ export class RecipientChecker {
     if (force) { this.cache.delete(address); this.mxCache.delete(domain); }
     if (!this.cache.has(address) && this.cache.size + this.pending.size >= 10000) throw new Error('Recipient check session limit reached. Restart the app to check more addresses.');
     if (!force) {
-      // A completed check saved earlier means this email is already checked.
+      // A completed verdict saved earlier means this email is already checked.
+      // A stored `unknown` never was a verdict, so it is probed again instead
+      // of being replayed as a failed check.
       const saved = this.store?.load(address);
-      if (saved) {
+      if (saved && saved.status !== 'unknown') {
         const result = this.approve(address, saved);
         this.cache.set(address, result);
         return result;
@@ -127,15 +159,29 @@ export class RecipientChecker {
         try { result = await this.lookup(address, domain); }
         catch { result = { status: 'unknown', detail: 'Recipient check unavailable' }; }
         if (recipientCanSend(result)) break;
+        // Protocol-level evidence (a mailbox rejection) is not improved by
+        // retrying. Only network/policy failures retry the DNS lookup.
+        if (result.status === 'unknown') break;
         if (result.status === 'invalid') rejected = result;
-        // Retry failed DNS/MX checks with a fresh response, not a cached failure.
         this.mxCache.delete(domain);
       }
       if (!recipientCanSend(result)) {
-        result = !rejected && this.microsoftKnown(domain)
-          // Microsoft never confirms mailboxes to external checks; inconclusive is not failed.
-          ? { status: 'catch_all', attempts: attempts + 1, detail: MICROSOFT_UNVERIFIED_DETAIL }
-          : { status: 'invalid', attempts: 3, detail: `Not valid for sending after 3 failed checks. ${(rejected ?? result).detail}. This may be a verification failure, not proof the mailbox does not exist. Use Recheck to try again.` };
+        const microsoft = this.microsoftKnown(domain);
+        const probeHostile = !microsoft && this.probeConservative(domain);
+        if (rejected) {
+          // Only an explicit mailbox rejection is remembered as unusable.
+          result = { ...rejected, attempts };
+        } else if (microsoft || probeHostile) {
+          // These providers never confirm mailboxes to unauthenticated probes,
+          // so an inconclusive result is unverified — sendable with a warning,
+          // exactly like Microsoft-hosted mail.
+          result = { ...this.approve(address, { status: 'catch_all', detail: microsoft ? MICROSOFT_UNVERIFIED_DETAIL : PROBE_CONSERVATIVE_DETAIL }), attempts };
+        } else {
+          // Everything else is a verification failure. Stored as `unknown` so
+          // it never locks a real recipient out: the next check retries it,
+          // and a temporary DNS/port-25 problem cannot look like a bad mailbox.
+          result = { status: 'unknown', attempts, detail: describeUnusableCheck(result) };
+        }
       } else {
         result = this.approve(address, { ...result, attempts: attempts + 1 });
       }
@@ -189,10 +235,15 @@ export class RecipientChecker {
       // Microsoft-hosted mail cannot be verified or refuted by external SMTP probes:
       // unresolvable MX addresses or inconclusive probes must not fail the check.
       if (microsoftHosted) return { status: 'catch_all', detail: MICROSOFT_UNVERIFIED_DETAIL };
+      // Proton and Zoho refuse or defer unauthenticated probes. A refusal from
+      // them is unverified, not a failed mailbox, and is never stored as one.
+      if (isProbeConservativeMx(hosts.map(record => record.exchange)))
+        return { status: 'catch_all', detail: PROBE_CONSERVATIVE_DETAIL };
       return { status: 'unknown', detail: lastDetail };
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      return code === 'ENOTFOUND' || code === 'ENODATA'
+      // NXDOMAIN means the domain does not exist; a temporary resolver failure
+      // means nothing about the mailbox. Only the former is a rejection.
+      return (error as NodeJS.ErrnoException).code === 'ENOTFOUND'
         ? { status: 'invalid', detail: 'No receiving mail server found' }
         : { status: 'unknown', detail: 'DNS check unavailable; try again later' };
     }

@@ -1,5 +1,5 @@
 import { FollowUpImportRepository } from '../database/followup-import';
-import { RecipientChecker } from '../email/recipient-check';
+import { RecipientChecker, shouldRecheckStoredCheck } from '../email/recipient-check';
 import { EmailProviderLookup } from '../email/providers';
 import { enableAutomationFollowUp } from '../email/automation-followup';
 import { AutomationRepository } from '../database/automation';
@@ -77,7 +77,12 @@ export function registerIpcHandlers(s: AppServices): void {
   const followUpImport = new FollowUpImportRepository(s.db);
   ipcMain.handle('followups:import:get', () => followUpImport.get());
   ipcMain.handle('followups:import:save', (_event, input: unknown) => followUpImport.save(input));
-  const recipients = new RecipientChecker(undefined, undefined, new RecipientCheckRepository(s.db));
+  const storedChecks = new RecipientCheckRepository(s.db);
+  // Older builds recorded network/policy failures as unusable addresses and
+  // reused them forever, which blocked real Proton and Zoho recipients. Clear
+  // those once so the next check actually probes them again.
+  storedChecks.remove((_address, result) => shouldRecheckStoredCheck(result));
+  const recipients = new RecipientChecker(undefined, undefined, storedChecks);
   ipcMain.handle('email:check-recipients', async (_event, input: unknown, force: unknown) => {
     if (force !== undefined && typeof force !== 'boolean') throw new Error('Invalid recipient recheck option');
     if (!Array.isArray(input) || input.length > 20 || input.some(a => typeof a !== 'string' || a.length > 254)) throw new Error('Invalid recipient check batch');

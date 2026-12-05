@@ -1,6 +1,7 @@
 import type { Account, ConversationDetail, FollowUpListItem } from '../../shared/types';
 import { useDateFormatters } from '../hooks/useDateFormatters';
 import { ClockIcon, ForwardIcon, InboxIcon, PaperclipIcon, ReplyIcon, TrashIcon, XIcon } from './icons';
+import { DeliveryFailureBody, splitDeliveryFailureHeaders } from './DeliveryFailureBody';
 
 function formatHtmlDoc(html: string): string {
   const baseStyle = `<style>
@@ -188,59 +189,67 @@ export function ReadingPane({
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6">
-        {messages.map((message) => (
-          <article key={message.id} className="border-b border-border py-5 last:border-b-0">
-            <div className="flex items-baseline justify-between gap-4">
-              <div className="min-w-0">
-                <span className="text-[13px] font-semibold">
-                  {message.fromName || message.fromAddress}
-                </span>
-                <span className="ml-2 text-[12px] text-text-secondary">
-                  {message.direction === 'outbound' ? 'to ' : ''}
-                  {message.direction === 'outbound'
-                    ? message.toAddresses.join(', ')
-                    : message.fromAddress}
+        {messages.map((message) => {
+          const failureParts = message.bodyText && splitDeliveryFailureHeaders(message.fromAddress, message.bodyText);
+          const formattedMessage = message.bodyHtml ? <FormattedMessage id={message.id} html={message.bodyHtml} /> : null;
+          return (
+            <article key={message.id} className="border-b border-border py-5 last:border-b-0">
+              <div className="flex items-baseline justify-between gap-4">
+                <div className="min-w-0">
+                  <span className="text-[13px] font-semibold">
+                    {message.fromName || message.fromAddress}
+                  </span>
+                  <span className="ml-2 text-[12px] text-text-secondary">
+                    {message.direction === 'outbound' ? 'to ' : ''}
+                    {message.direction === 'outbound'
+                      ? message.toAddresses.join(', ')
+                      : message.fromAddress}
+                  </span>
+                </div>
+                <span className="shrink-0 text-[12px] text-text-tertiary">
+                  {dates.full(message.sentAt)}
                 </span>
               </div>
-              <span className="shrink-0 text-[12px] text-text-tertiary">
-                {dates.full(message.sentAt)}
-              </span>
-            </div>
-            {message.bodyHtml ? (
-              <iframe
-                title={`Message ${message.id}`}
-                sandbox="allow-same-origin"
-                srcDoc={formatHtmlDoc(message.bodyHtml)}
-                className="mt-2 min-h-[120px] w-full overflow-hidden rounded border-0 bg-transparent"
-                onLoad={(e) => {
-                  const doc = e.currentTarget.contentDocument;
-                  if (doc?.body) {
-                    const h = Math.max(
-                      doc.documentElement?.scrollHeight ?? 0,
-                      doc.body.scrollHeight,
-                      120,
-                    );
-                    e.currentTarget.style.height = `${h + 16}px`;
-                  }
-                }}
-              />
-            ) : (
-              message.bodyText && (
-                <p className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-text">
-                  {cleanPlainBody(message.bodyText)}
-                </p>
-              )
-            )}
-            {message.hasAttachments && (
-              <div className="mt-3 flex items-center gap-1.5 text-[12px] text-text-secondary">
-                <PaperclipIcon size={13} />
-                Attachment
-              </div>
-            )}
-          </article>
-        ))}
+              {failureParts ? (
+                <DeliveryFailureBody parts={failureParts} formattedMessage={formattedMessage} />
+              ) : formattedMessage ? (
+                formattedMessage
+              ) : (
+                message.bodyText && (
+                  <p className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-text">
+                    {cleanPlainBody(message.bodyText)}
+                  </p>
+                )
+              )}
+              {message.hasAttachments && (
+                <div className="mt-3 flex items-center gap-1.5 text-[12px] text-text-secondary">
+                  <PaperclipIcon size={13} />
+                  Attachment
+                </div>
+              )}
+            </article>
+          );
+        })}
       </div>
     </main>
+  );
+}
+
+function FormattedMessage({ id, html }: { id: string; html: string }) {
+  return (
+    <iframe
+      title={`Message ${id}`}
+      sandbox="allow-same-origin"
+      srcDoc={formatHtmlDoc(html)}
+      className="mt-2 min-h-[120px] w-full overflow-hidden rounded border-0 bg-transparent"
+      onLoad={(e) => {
+        const doc = e.currentTarget.contentDocument;
+        if (doc?.body) {
+          const h = Math.max(doc.documentElement?.scrollHeight ?? 0, doc.body.scrollHeight, 120);
+          e.currentTarget.style.height = `${h + 16}px`;
+        }
+      }}
+    />
   );
 }
 

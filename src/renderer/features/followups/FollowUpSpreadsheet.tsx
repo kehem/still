@@ -6,7 +6,7 @@ import { readSheet } from 'read-excel-file/browser';
 import type { FollowUpListItem } from '../../../shared/types';
 import { followUpExport, DRAFT_HEADERS, matchFollowUp, parseFollowUpTable, safeCSVCell, type ImportedFollowUp } from './spreadsheet';
 
-const button = 'rounded-md border border-border px-3 py-2 text-[12px] disabled:opacity-40';
+const button = 'rounded-md border border-border px-3 py-2 text-[12px] font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-text disabled:opacity-40';
 export function FollowUpSpreadsheet({ items, onPrepare }: { items: FollowUpListItem[]; onPrepare: (item: FollowUpListItem, body: string, subject?: string) => void }) {
   const [rows, setRows] = useState<ImportedFollowUp[]>([]);
   const [automaticStage, setAutomaticStage] = useState(true);
@@ -91,11 +91,10 @@ export function FollowUpSpreadsheet({ items, onPrepare }: { items: FollowUpListI
     } catch (e) { setError(`Import failed: ${e instanceof Error ? e.message : String(e)}`); }
     finally { setBusy(false); }
   };
-  return <section aria-label="Follow-up spreadsheet" className="mt-5 rounded-xl border border-border p-4">
-    <p role="status" className="mb-2 text-[11px] text-text-secondary">{saveStatus}</p>
+  return <section aria-label="Follow-up spreadsheet" className="mt-6">
     <fieldset disabled={!restored || busy}>
-    <h2 className="text-[13px] font-semibold">Excel / CSV follow-ups</h2>
-    <p className="mt-1 text-[11px] text-text-secondary">Match existing tracked conversations. Upload recipients, then use spreadsheet messages or write your own below. New recipients are not emailed. Supports Business Email, Original Subject, and numbered Follow-up Subject / Message columns. Files stay on this device.</p>
+    <h2 className="text-[16px] font-semibold">Excel / CSV follow-ups</h2>
+    <p className="mt-1 max-w-xl text-[12px] leading-relaxed text-text-secondary">Import a spreadsheet to prepare replies for tracked conversations. Your file stays on this device; importing never sends email.</p>
     <div className="mt-3 flex flex-wrap gap-2">
       <button className={button} disabled={busy} onClick={() => upload.current?.click()}>Import Excel / CSV</button>
       <input ref={upload} type="file" aria-label="Upload follow-up spreadsheet" accept=".xlsx,.csv" className="hidden" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void importFile(file); }} />
@@ -103,7 +102,8 @@ export function FollowUpSpreadsheet({ items, onPrepare }: { items: FollowUpListI
       <button className={button} disabled={busy || !items.length} onClick={() => void download('xlsx')}>Export Excel</button>
       <button className={button} disabled={busy || !items.length} onClick={() => void download('csv')}>Export CSV</button>
     </div>
-    <div className="mt-4 space-y-3">
+    <p role="status" className="mt-3 text-[11px] text-text-tertiary">{saveStatus}</p>
+    {rows.length > 0 && <div className="mt-6 space-y-3 border-t border-border pt-4">
       <label className="block text-[12px]">Message body source
         <select aria-label="Follow-up body source" className="ml-2 rounded border border-border bg-bg p-2" value={bodySource} onChange={e => { setBodySource(e.target.value as 'spreadsheet' | 'custom'); if (e.target.value === 'spreadsheet') { setStage(previous => Math.min(previous, spreadsheetStages - 1)); setRowStages(previous => Object.fromEntries(Object.entries(previous).map(([key, value]) => [key, Math.min(value, spreadsheetStages - 1)]))); } }}>
           <option value="spreadsheet">Use spreadsheet messages</option>
@@ -118,7 +118,7 @@ export function FollowUpSpreadsheet({ items, onPrepare }: { items: FollowUpListI
         <button className={button} disabled={customBodies.length >= 10} onClick={() => setCustomBodies(previous => [...previous, ''])}>Add another follow-up body</button>
         <p className="text-[11px] text-text-tertiary">Custom bodies and row choices are saved on this device with your import.</p>
       </div>}
-    </div>
+    </div>}
     {error && <p role="alert" className="mt-3 text-[12px] text-red-500">{error}</p>}
     <p role="status" className="mt-2 text-[11px] text-text-secondary">{busy ? 'Processing spreadsheet…' : notice}</p>
     {rows.length > 0 && <>

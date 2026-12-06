@@ -46,7 +46,7 @@ it('does not treat temporary DNS failure or inconclusive SMTP as valid', async (
   dns.resolveMx.mockRejectedValue({ code: 'ETIMEOUT' });
   const dnsFailure = await checker.check('a@example.com');
   expect(dnsFailure.status).toBe('unknown');
-  expect(dnsFailure.detail).toContain('not proof the mailbox is invalid');
+  expect(dnsFailure.detail).toMatch(/^Verification failed: /);
   probe.mockResolvedValue({ status: 'unknown', detail: 'Greylisted' });
   const smtpFailure = await checker.check('b@example.com');
   expect(smtpFailure.status).toBe('unknown');
@@ -100,8 +100,7 @@ it('treats network and policy failures as unknown, not as failed mailboxes', asy
   probe.mockResolvedValue({ status: 'unknown', detail: 'SMTP check timed out' });
   const failed = await checker.check('person@example.com');
   expect(failed.status).toBe('unknown');
-  expect(failed.detail).toContain('not proof the mailbox is invalid');
-  expect(failed.detail).toContain('SMTP check timed out');
+  expect(failed.detail).toBe('Verification failed: SMTP check timed out. Recheck to try again.');
   expect(failed.verificationId).toBeUndefined();
   // No retry loop for a settled reply: one probe, then a sticky unknown.
   expect(probe).toHaveBeenCalledTimes(1);
@@ -116,7 +115,7 @@ it('does not retry a settled inconclusive probe and accepts a later explicit che
   probe.mockResolvedValueOnce({ status: 'unknown', detail: '421 4.7.0 throttled' });
   const result = await checker.check('person@example.com');
   expect(result.status).toBe('unknown');
-  expect(result.detail).toContain('deferred, throttled or blocked');
+  expect(result.detail).toContain('Verification failed');
   expect(probe).toHaveBeenCalledTimes(1);
 });
 it('manual Recheck revokes the old approval if new checks fail', async () => {

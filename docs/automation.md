@@ -170,3 +170,11 @@ Saved results are now reusable only when they are a verdict. A stored `status = 
 
 An explicit rejection from the receiving server is not retried: the retry allowance only covers failures a retry could change (an MX lookup that failed for a transient reason). The previous "3 attempts" label is gone with it.
 
+### Short verification labels instead of a paragraph
+
+The queue's Action column is narrow, so it no longer prints the whole check explanation. An unusable or inconclusive check shows one short line — **Verification failed** — and the stored message is equally short (`Verification failed: <last SMTP/DNS result>. Recheck to try again.`). The raw diagnostic stays in the cell's tooltip.
+
+The status pill now distinguishes the states that used to look identical: **Checking** while the first probe runs, **Not verified** when a settled result cannot unlock sending, **Ready** only for a passed check, and **Invalid data** for an unreadable spreadsheet row. Older builds showed **Ready** even when the check had failed, which made a blocked row look sendable.
+
+The wording no longer claims the mailbox is bad. Network, policy and provider-throttling failures still say only that verification failed — Proton and Zoho refuse third-party probes, so a failed check is not proof the address is invalid.
+

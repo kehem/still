@@ -106,7 +106,12 @@ it('hides row sending and blocks batch sending for failed or inconclusive recipi
     'r2@example.com': { status: 'unknown', detail: 'SMTP timed out' },
   });
   render(<AutomationPage accounts={accounts} onSent={() => {}} />);
-  await screen.findByText('SMTP rejected recipient');
+  // The cell shows a short verdict; the raw diagnostic stays in the tooltip so
+  // a narrow column never becomes a paragraph.
+  await screen.findAllByText('Verification failed');
+  expect(screen.getByTitle('SMTP rejected recipient').textContent).toBe('Verification failed');
+  expect(screen.queryByText(/SMTP rejected recipient/)).toBeNull();
+  expect(screen.getAllByText('Not verified')).toHaveLength(2);
   expect(screen.queryByRole('button', { name: 'Send mail to r1@example.com' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Send mail to r2@example.com' })).toBeNull();
   expect((screen.getByText('Send next') as HTMLButtonElement).disabled).toBe(true);
@@ -126,7 +131,8 @@ it('reveals a passed recipient immediately while checking the next recipient sep
   await waitFor(() => expect(mock.api.checkEmailRecipients).toHaveBeenCalledWith(['r2@example.com']));
   expect(screen.queryByRole('button', { name: 'Send mail to r2@example.com' })).toBeNull();
   finishSecond({ 'r2@example.com': { status: 'invalid', detail: 'No mailbox' } });
-  await screen.findByText('No mailbox');
+  await screen.findAllByText('Verification failed');
+  expect(screen.getByTitle('No mailbox').textContent).toBe('Verification failed');
 });
 it('shows Send for catch-all recipients with a warning and permits the send action', async () => {
   mock.api.checkEmailRecipients.mockImplementation(async (addresses: string[]) => Object.fromEntries(addresses.map(address => [address, { status: 'catch_all', detail: 'Catch-all domain: specific mailbox unverified; sending may bounce.' }])));

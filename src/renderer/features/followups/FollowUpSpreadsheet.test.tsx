@@ -13,12 +13,15 @@ vi.mock('write-excel-file/browser', () => ({ default: mocks.write }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const item = { recipient: 'person@example.com', account: { email: 'me@example.com' }, conversation: { id: 'thread' }, subject: 'Proposal', status: 'scheduled', currentStage: 0 } as FollowUpListItem;
 async function upload(table: string[][], manual = true) {
-  await waitFor(() => expect((screen.getByRole('button', { name: 'Import Excel / CSV' }) as HTMLButtonElement).disabled).toBe(false));
+  const picker = screen.getByLabelText('Upload follow-up spreadsheet') as HTMLInputElement;
+  await waitFor(() => expect(picker.disabled).toBe(false));
   const file = new File([], 'followups.csv', { type: 'text/csv' });
   Object.defineProperty(file, 'arrayBuffer', { value: async () => new TextEncoder().encode(Papa.unparse(table)).buffer });
   Object.defineProperty(file, 'text', { value: async () => Papa.unparse(table) });
-  fireEvent.change(screen.getByLabelText('Upload follow-up spreadsheet'), { target: { files: [file] } });
+  fireEvent.change(picker, { target: { files: [file] } });
   if (manual) { await screen.findByLabelText('Choose next follow-up automatically'); fireEvent.click(screen.getByLabelText('Choose next follow-up automatically')); }
+  // The imported rows stay hidden until the preview is requested.
+  fireEvent.click(await screen.findByRole('button', { name: 'Preview imported rows' }));
 }
 it('uploads a CSV and prepares the selected stage as a threaded review without sending', async () => {
   const prepare = vi.fn(); render(<FollowUpSpreadsheet items={[item]} onPrepare={prepare} />);
@@ -99,6 +102,7 @@ it('restores a saved import and allows reviewing an upcoming conversation before
     rows: [{ row: 2, email: item.recipient, account: '', conversationId: 'thread', subject: 'Proposal', messages: ['First', 'Second', 'Third'] }] });
   const prepare = vi.fn(); render(<FollowUpSpreadsheet items={[future]} onPrepare={prepare} />);
   expect(await screen.findByText('saved.xlsx')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Preview imported rows' }));
   fireEvent.click(screen.getByLabelText('Choose next follow-up automatically'));
   fireEvent.click(screen.getByRole('button', { name: 'Review follow-up 2' }));
   expect(prepare).toHaveBeenCalledWith(future, 'Second');
@@ -118,7 +122,8 @@ it('does not overwrite saved data when restoring the workspace fails', async () 
   render(<FollowUpSpreadsheet items={[item]} onPrepare={vi.fn()} />);
   await screen.findByText(/Could not load saved import/);
   expect(mocks.save).not.toHaveBeenCalled();
-  expect((screen.getByRole('button', { name: 'Import Excel / CSV' }).closest('fieldset') as HTMLFieldSetElement).disabled).toBe(true);
+  // The whole import panel stays disabled until the saved workspace loads.
+  expect(screen.getByRole('region', { name: 'Follow-up spreadsheet' }).querySelector('fieldset')?.disabled).toBe(true);
 });
 it('automatically chooses the second message after one recorded send without displaying its preview', async () => {
   const second = { ...item, sentFollowUpCount: 1 };

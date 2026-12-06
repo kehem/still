@@ -34,6 +34,17 @@ describe('RecipientCheckRepository', () => {
     expect(checks.load('retry@example.com')).toEqual({ status: 'catch_all', detail: 'Unverified mailbox' });
   });
 
+  it('removes only the saved outcomes declared unusable by the caller', () => {
+    checks.save('legacy@example.com', { status: 'invalid', detail: 'Not valid for sending after 3 failed checks. SMTP check timed out.' });
+    checks.save('gone@example.com', { status: 'invalid', detail: 'SMTP reports recipient mailbox does not exist' });
+    checks.save('kept@example.com', { status: 'valid', detail: 'Accepted' });
+    const removed = checks.remove((_address, result) => result.status === 'unknown' || /^Not valid for sending/.test(result.detail));
+    expect(removed).toBe(1);
+    expect(checks.load('legacy@example.com')).toBeUndefined();
+    expect(checks.load('gone@example.com')).toEqual({ status: 'invalid', detail: 'SMTP reports recipient mailbox does not exist' });
+    expect(checks.load('kept@example.com')).toEqual({ status: 'valid', detail: 'Accepted' });
+  });
+
   it('persists every outcome without keeping session-only fields', () => {
     const result: RecipientCheck = {
       status: 'invalid',

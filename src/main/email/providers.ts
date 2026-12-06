@@ -14,6 +14,19 @@ export function isMicrosoftMx(exchanges: string[]): boolean {
     hostMatches(host, 'mail.protection.outlook.com') || hostMatches(host, 'olc.protection.outlook.com'));
 }
 
+/**
+ * Proton and Zoho answer external SMTP probes conservatively: Proton rate-limits
+ * and defers unknown probers (a real mailbox may draw 421/450/451), and Zoho
+ * rejects or defers unauthenticated third-party probes (5.7.x policy). A
+ * `RCPT` reply from these hosts says something about the prober, not the
+ * mailbox, so an inconclusive probe must not be stored as a failed mailbox.
+ */
+export function isProbeConservativeMx(exchanges: string[]): boolean {
+  const hosts = mxHosts(exchanges);
+  const has = (suffix: string) => hosts.some(host => hostMatches(host, suffix));
+  return has('protonmail.ch') || ['zoho.com', 'zoho.eu', 'zoho.in', 'zoho.com.au', 'zoho.jp', 'zohomail.com'].some(has);
+}
+
 export function providerFromMx(exchanges: string[]): string {
   const hosts = mxHosts(exchanges);
   const has = (suffix: string) => hosts.some(host => hostMatches(host, suffix));

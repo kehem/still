@@ -135,7 +135,7 @@ it('shows Send for catch-all recipients with a warning and permits the send acti
   expect((send as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(send);
   await waitFor(() => expect(mock.api.sendAutomationRow).toHaveBeenCalledWith('1'));
-  expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('specific mailbox is unverified'));
+  expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Mailbox unverified'));
 });
 it('passes the exact displayed approval when sending rather than starting another recipient check', async () => {
   mock.api.checkEmailRecipients.mockImplementation(async (addresses: string[]) => Object.fromEntries(addresses.map(address => [address, { status: 'valid', detail: 'Accepted', expiresAt: Date.now() + 300000, verificationId: `proof:${address}` }])));
@@ -175,15 +175,15 @@ it('does not periodically recheck settled recipients and supports explicit manua
   } finally { vi.useRealTimers(); }
 });
 
-it('shows a compact verified label for accepted and catch-all recipients with details in tooltips', async () => {
+it('distinguishes a verified SMTP acceptance from an unverified catch-all recipient', async () => {
   mock.api.checkEmailRecipients.mockImplementation(async (addresses: string[]) => Object.fromEntries(addresses.map(address => [address, {
     status: address === 'r1@example.com' ? 'valid' : 'catch_all',
     detail: address === 'r1@example.com' ? 'MX found; SMTP accepted recipient' : 'Catch-all: specific mailbox unverified; may bounce',
   }])));
   await open();
-  await waitFor(() => expect(screen.getAllByText('SMTP & MX verified')).toHaveLength(2));
+  await waitFor(() => expect(screen.getByText('SMTP & MX verified')).toBeTruthy());
   expect(screen.getByTitle('MX found; SMTP accepted recipient').textContent).toBe('SMTP & MX verified');
-  expect(screen.getByTitle('Catch-all: specific mailbox unverified; may bounce').textContent).toBe('SMTP & MX verified');
+  expect(screen.getByTitle('Catch-all: specific mailbox unverified; may bounce').textContent).toBe('Unverified · send with caution');
   expect(screen.getByRole('button', { name: 'Send mail to r1@example.com' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Send mail to r2@example.com' })).toBeTruthy();
 });

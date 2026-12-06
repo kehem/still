@@ -1132,4 +1132,20 @@ export class RecipientCheckRepository implements RecipientCheckStore {
       )
       .run(address, result.status, result.detail, new Date().toISOString());
   }
+
+  /** Drops saved outcomes the caller declares unusable so they are checked again. */
+  remove(drop: (address: string, result: RecipientCheckResult) => boolean): number {
+    const rows = this.db.db
+      .prepare('SELECT address, status, detail FROM recipient_checks')
+      .all() as ({ address: string } & RecipientCheckResult)[];
+    const remove = this.db.db.prepare('DELETE FROM recipient_checks WHERE address = ?');
+    let removed = 0;
+    for (const row of rows) {
+      if (drop(row.address, { status: row.status, detail: row.detail })) {
+        remove.run(row.address);
+        removed++;
+      }
+    }
+    return removed;
+  }
 }

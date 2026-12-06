@@ -279,7 +279,8 @@ describe('follow-ups section (spec §6.6)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /More options for/ })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Mark complete' }));
 
-    await waitFor(() => expect(screen.queryByText('Due Today')).toBeNull());
+    // The section heading stays; the completed conversation must leave the today bucket.
+    await waitFor(() => expect(screen.queryByText('Partnership inquiry')).toBeNull());
     const stored = JSON.parse(localStorage.getItem(LS + 'followups') ?? '[]');
     expect(stored.find((f: { sequence: { id: string } }) => f.sequence.id === 'f3').status).toBe(
       'completed',
@@ -383,7 +384,7 @@ describe('one-click follow-up tracking (spec §6.1)', () => {
     await screen.findByRole('heading', { name: 'Follow-ups' });
     fireEvent.click(screen.getAllByRole('button', { name: /More options for/ })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel tracking' }));
-    await waitFor(() => expect(screen.queryByText('Due Today')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Partnership inquiry')).toBeNull());
 
     // Open the same conversation from Sent and enable follow-up again.
     fireEvent.click(screen.getByRole('button', { name: /^Sent$/ }));
@@ -1109,7 +1110,7 @@ it('prefills first, second and third saved bodies on successive follow-up compos
   await screen.findByRole('heading', { name: 'Follow-ups' });
   fireEvent.click(screen.getByRole('tab', { name: /^All active / }));
   for (const body of ['Unique first body', 'Unique second body', 'Unique third body']) {
-    const send = screen.getAllByTitle('Send follow-up').find(button => button.closest('.group')?.textContent?.includes('Partnership inquiry'));
+    const send = screen.getAllByTitle('Send follow-up').find(button => button.closest('[data-followup-row]')?.textContent?.includes('Partnership inquiry'));
     expect(send).toBeTruthy(); fireEvent.click(send!);
     await screen.findByRole('heading', { name: 'Reply' });
     expect((screen.getByRole('textbox', { name: 'Message body' }) as HTMLTextAreaElement).value).toBe(body);

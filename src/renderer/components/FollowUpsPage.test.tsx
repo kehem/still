@@ -3,10 +3,20 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { FollowUpListItem } from '../../shared/types';
 import { DEFAULT_SETTINGS } from '../../shared/constants';
-const mocks = vi.hoisted(() => ({ update: vi.fn(), schedule: vi.fn(), getImport: vi.fn() }));
-vi.mock('../services/api', () => ({ getAPI: () => ({ listSchedules: async () => [{ id: 'quick', name: 'Quick', stages: [1, 2] }], getFollowUpImport: mocks.getImport, saveFollowUpImport: async (value: unknown) => value, updateFollowUpStatus: mocks.update, setFollowUpSchedule: mocks.schedule }) }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), schedule: vi.fn(), getImport: vi.fn(), saveImport: vi.fn() }));
+vi.mock('../services/api', () => ({ isElectron: false, getAPI: () => ({ listSchedules: async () => [{ id: 'quick', name: 'Quick', stages: [1, 2] }], getFollowUpImport: mocks.getImport, saveFollowUpImport: mocks.saveImport, updateFollowUpStatus: mocks.update, setFollowUpSchedule: mocks.schedule }) }));
 mocks.getImport.mockResolvedValue({ fileName: '', sourceBase64: '', rows: [], stage: 0, selectedRows: [], rowStages: {}, bodySource: 'spreadsheet', customBodies: ['', '', ''] });
+mocks.saveImport.mockImplementation(async (value: unknown) => value);
 vi.mock('../hooks/useSettings', () => ({ useSettings: () => ({ settings: DEFAULT_SETTINGS }) }));
+// The spreadsheet panel resolves saved templates through getAPI() too.
+vi.mock('../features/followups/spreadsheet', async original => {
+  const actual = await original<typeof import('../features/followups/spreadsheet')>();
+  return {
+    ...actual,
+    matchFollowUp: (row: Parameters<typeof actual.matchFollowUp>[0], list: Parameters<typeof actual.matchFollowUp>[1]) =>
+      list.find(listItem => listItem.sequence.id === row.conversationId) ? { item: list.find(listItem => listItem.sequence.id === row.conversationId)! } : { error: 'No matching tracked conversation' },
+  };
+});
 import { FollowUpsPage } from './FollowUpsPage';
 function item(id: string, date: Date, status: FollowUpListItem['status'] = 'scheduled') {
   return { subject: id, recipient: `${id}@example.com`, status, lastSentAt: date.toISOString(), nextDueAt: date.toISOString(), currentStage: 0, stageCount: 3,
@@ -55,18 +65,38 @@ it('includes future and waiting conversations in All active without requiring a 
 });
 
 
-it('keeps spreadsheet tools separate from the list and preserves the imported workspace when switching', async () => {
+it('shows the imported spreadsheet only when Manage spreadsheet is open and saves edits', async () => {
   mocks.getImport.mockResolvedValueOnce({ fileName: 'saved.csv', sourceBase64: '', rows: [{ row: 2, email: 'future@example.com', account: '', conversationId: '', subject: '', messages: ['Hello'] }], stage: 0, selectedRows: [], rowStages: {}, bodySource: 'custom', customBodies: ['Saved text', '', ''] });
   await act(async () => { render(page([item('future', new Date(2099, 0, 1))])); });
-  expect(screen.queryByRole('button', { name: 'Import Excel / CSV' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Spreadsheet tools' }));
-  expect(screen.getByRole('button', { name: 'Import Excel / CSV' })).toBeTruthy();
-  expect(screen.queryByRole('tablist')).toBeNull();
-  fireEvent.change(screen.getByLabelText('Follow-up 1 body'), { target: { value: 'Edited text' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Back to follow-ups' }));
+  // Same pattern as Automation: the import panel starts hidden.
+  expect(screen.queryByRole('button', { name: 'Download Excel template' })).toBeNull();
+  expect(screen.queryByText('Upload follow-up spreadsheet')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Manage spreadsheet' }));
+  expect(screen.getByRole('button', { name: 'Download Excel template' })).toBeTruthy();
+  // The tracked-conversation list stays visible underneath, like Automation's queue.
   expect(screen.getByRole('tablist')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Spreadsheet tools' }));
-  expect((screen.getByLabelText('Follow-up 1 body') as HTMLTextAreaElement).value).toBe('Edited text');
+  // The saved workspace loads asynchronously.
+  fireEvent.change(await screen.findByLabelText('Follow-up 1 body'), { target: { value: 'Edited text' } });
+  // Closing unmounts the panel (as Automation's import panel does), so the
+  // edit is preserved by the saved workspace rather than component state.
+  await waitFor(() => expect(mocks.saveImport).toHaveBeenCalledWith(expect.objectContaining({ customBodies: ['Edited text', '', ''] })));
+  fireEvent.click(screen.getByRole('button', { name: 'Back to follow-ups' }));
+  expect(screen.queryByRole('button', { name: 'Download Excel template' })).toBeNull();
+  expect(screen.getByRole('tablist')).toBeTruthy();
+});
+
+it('keeps the imported row preview hidden until it is requested', async () => {
+  mocks.getImport.mockResolvedValueOnce({ fileName: 'saved.csv', sourceBase64: '', rows: [{ row: 2, email: 'future@example.com', account: '', conversationId: 'future', subject: 'Hello', messages: ['One', 'Two', 'Three'] }], stage: 0, selectedRows: [], rowStages: {}, bodySource: 'spreadsheet', customBodies: ['', '', ''] });
+  await act(async () => { render(page([item('future', new Date(2099, 0, 1))])); });
+  fireEvent.click(screen.getByRole('button', { name: 'Manage spreadsheet' }));
+  // Same summary line as Automation's queue: rows, matched, ready, selected.
+  expect((await screen.findByText(/^1 row · /)).textContent).toContain('1 matched');
+  expect(screen.queryByRole('table')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Preview imported rows' }));
+  expect(screen.getByRole('table')).toBeTruthy();
+  expect(screen.getByLabelText('Select follow-up row 2')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Hide preview' }));
+  expect(screen.queryByRole('table')).toBeNull();
 });
 
 it('opens the conversation separately from preparing a follow-up and keeps more actions accessible', async () => {

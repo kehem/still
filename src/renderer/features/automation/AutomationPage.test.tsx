@@ -135,7 +135,7 @@ it('shows Send for catch-all recipients with a warning and permits the send acti
   expect((send as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(send);
   await waitFor(() => expect(mock.api.sendAutomationRow).toHaveBeenCalledWith('1'));
-  expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('specific mailbox is unverified'));
+  expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Mailbox unverified'));
 });
 it('passes the exact displayed approval when sending rather than starting another recipient check', async () => {
   mock.api.checkEmailRecipients.mockImplementation(async (addresses: string[]) => Object.fromEntries(addresses.map(address => [address, { status: 'valid', detail: 'Accepted', expiresAt: Date.now() + 300000, verificationId: `proof:${address}` }])));
